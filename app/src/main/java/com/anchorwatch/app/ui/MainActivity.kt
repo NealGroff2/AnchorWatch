@@ -1,8 +1,11 @@
 package com.anchorwatch.app.ui
 
+import android.content.Intent
 import android.os.Bundle
-import android.view.View
+import android.view.Menu
+import android.view.MenuItem
 import android.widget.Button
+import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.anchorwatch.app.R
@@ -11,204 +14,170 @@ import com.anchorwatch.app.service.AnchorAlarmService
 import com.anchorwatch.app.service.GpsService
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import org.osmdroid.config.Configuration
-import org.osmdroid.tileprovider.tilesource.OnlineTileSourceBase
-import org.osmdroid.tileprovider.tilesource.TileSourceFactory
-import org.osmdroid.util.GeoPoint
-import org.osmdroid.util.MapTileIndex
-import org.osmdroid.views.MapView
-import org.osmdroid.views.overlay.Marker
-import org.osmdroid.views.overlay.Polygon
-import org.osmdroid.views.overlay.Polyline
+import kotlin.math.roundToInt
 
-class MapActivity : AppCompatActivity() {
+class MainActivity : AppCompatActivity() {
 
-    private lateinit var mapView: MapView
+    private lateinit var tvStatus: TextView
+    private lateinit var tvAnchorStatus: TextView
+    private lateinit var tvDistance: TextView
+    private lateinit var tvAlarmStatus: TextView
+    private lateinit var btnSetAnchor: Button
+    private lateinit var btnSetAnchorOffset: Button
+    private lateinit var btnClearAnchor: Button
+    private lateinit var btnSilence: Button
     private lateinit var repo: SettingsRepository
-    private var boatMarker: Marker? = null
-    private var anchorMarker: Marker? = null
-    private var radiusCircle: Polygon? = null
-    private var trackLine: Polyline? = null
-    private var centredOnBoat = false
-    private var currentTileMode = TileMode.OSM
-
-    enum class TileMode { BLANK, OSM, SATELLITE, SEAMAP }
-
-    companion object {
-        val ESRI_SATELLITE = object : OnlineTileSourceBase(
-            "ESRI_Satellite", 0, 19, 256, ".jpg",
-            arrayOf("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/")
-        ) {
-            override fun getTileURLString(pMapTileIndex: Long): String {
-                val zoom = MapTileIndex.getZoom(pMapTileIndex).toInt()
-                val x = MapTileIndex.getX(pMapTileIndex).toInt()
-                val y = MapTileIndex.getY(pMapTileIndex).toInt()
-                return "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/$zoom/$y/$x"
-            }
-        }
-
-        val OPEN_SEA_MAP = object : OnlineTileSourceBase(
-            "OpenSeaMap", 0, 19, 256, ".png",
-            arrayOf("https://tiles.openseamap.org/seamark/")
-        ) {
-            override fun getTileURLString(pMapTileIndex: Long): String {
-                val zoom = MapTileIndex.getZoom(pMapTileIndex).toInt()
-                val x = MapTileIndex.getX(pMapTileIndex).toInt()
-                val y = MapTileIndex.getY(pMapTileIndex).toInt()
-                return "https://tiles.openseamap.org/seamark/$zoom/$x/$y.png"
-            }
-        }
-    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
-        // OSMDroid needs this before setContentView
-        Configuration.getInstance().load(
-            applicationContext,
-            androidx.preference.PreferenceManager.getDefaultSharedPreferences(applicationContext)
-        )
-        Configuration.getInstance().userAgentValue = packageName
-
-        setContentView(R.layout.activity_map)
-        supportActionBar?.title = "Map"
-        supportActionBar?.setDisplayHomeAsUpEnabled(true)
+        setContentView(R.layout.activity_main)
 
         repo = SettingsRepository(this)
 
-        mapView = findViewById(R.id.mapView)
-        mapView.setMultiTouchControls(true)
-        mapView.controller.setZoom(16.0)
-        setTileMode(TileMode.OSM)
+        tvStatus = findViewById(R.id.tvStatus)
+        tvAnchorStatus = findViewById(R.id.tvAnchorStatus)
+        tvDistance = findViewById(R.id.tvDistance)
+        tvAlarmStatus = findViewById(R.id.tvAlarmStatus)
+        btnSetAnchor = findViewById(R.id.btnSetAnchor)
+        btnSetAnchorOffset = findViewById(R.id.btnSetAnchorOffset)
+        btnClearAnchor = findViewById(R.id.btnClearAnchor)
+        btnSilence = findViewById(R.id.btnSilence)
 
-        lifecycleScope.launch {
-            GpsService.trackMinDistanceM = repo.trackMinDistance.first()
+        // Set Anchor at current location
+        btnSetAnchor.setOnClickListener {
+            lifecycleScope.launch {
+                val location = GpsService.currentLocation.value
+                if (location != null) {
+                    AnchorAlarmService.setAnchor(location.latitude, location.longitude)
+                    updateAnchorDisplay()
+                }
+            }
         }
 
-        findViewById<Button>(R.id.btnBlank).setOnClickListener {
-            setTileMode(TileMode.BLANK) }
-        findViewById<Button>(R.id.btnOSM).setOnClickListener {
-            setTileMode(TileMode.OSM) }
-        findViewById<Button>(R.id.btnSatellite).setOnClickListener {
-            setTileMode(TileMode.SATELLITE) }
-        findViewById<Button>(R.id.btnSeaMap).setOnClickListener {
-            setTileMode(TileMode.SEAMAP) }
+        // Set Anchor by distance and bearing
+        btnSetAnchorOffset.setOnClickListener {
+            val intent = Intent(this, SettingsActivity::class.java)
+            startActivity(intent)
+        }
 
-        // Boat position and track
+        // Clear Anchor
+        btnClearAnchor.setOnClickListener {
+            lifecycleScope.launch {
+                AnchorAlarmService.clearAnchor()
+                updateAnchorDisplay()
+            }
+        }
+
+        // Silence Alarm
+        btnSilence.setOnClickListener {
+            AnchorAlarmService.silenceAlarm()
+            btnSilence.isEnabled = false
+        }
+
+        // Update GPS status
         lifecycleScope.launch {
             GpsService.currentLocation.collect { location ->
-                location ?: return@collect
-                val point = GeoPoint(location.latitude, location.longitude)
-
-                if (!centredOnBoat) {
-                    mapView.controller.setCenter(point)
-                    centredOnBoat = true
+                if (location != null) {
+                    tvStatus.text = "📍 ${location.latitude.roundToInt()}°, ${location.longitude.roundToInt()}°"
+                } else {
+                    tvStatus.text = "Waiting for GPS..."
                 }
-
-                if (boatMarker == null) {
-                    boatMarker = Marker(mapView).apply {
-                        title = "Boat"
-                        setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
-                        icon = resources.getDrawable(
-                            android.R.drawable.ic_menu_compass, theme)
-                    }
-                    mapView.overlays.add(boatMarker)
-                }
-                boatMarker?.position = point
-                updateTrack()
-                mapView.invalidate()
             }
         }
 
-        // Anchor position and radius
+        // Update anchor status and distance
         lifecycleScope.launch {
             AnchorAlarmService.anchorLocation.collect { anchor ->
-                anchor ?: run {
-                    anchorMarker?.let { mapView.overlays.remove(it) }
-                    anchorMarker = null
-                    radiusCircle?.let { mapView.overlays.remove(it) }
-                    radiusCircle = null
-                    mapView.invalidate()
-                    return@collect
+                updateAnchorDisplay()
+                updateDistance()
+            }
+        }
+
+        // Update alarm status
+        lifecycleScope.launch {
+            AnchorAlarmService.alarmTriggered.collect { triggered ->
+                if (triggered) {
+                    tvAlarmStatus.text = "🚨 ALARM TRIGGERED!"
+                    tvAlarmStatus.setTextColor(0xFFEF5350.toInt())
+                    btnSilence.isEnabled = true
+                } else {
+                    tvAlarmStatus.text = ""
+                    btnSilence.isEnabled = false
                 }
-
-                val anchorPoint = GeoPoint(anchor.latitude, anchor.longitude)
-
-                if (anchorMarker == null) {
-                    anchorMarker = Marker(mapView).apply {
-                        title = "Anchor"
-                        setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
-                        icon = resources.getDrawable(
-                            android.R.drawable.ic_menu_mylocation, theme)
-                    }
-                    mapView.overlays.add(anchorMarker)
-                }
-                anchorMarker?.position = anchorPoint
-
-                val radius = repo.alarmRadius.first().toDouble()
-                drawRadiusCircle(anchorPoint, radius)
-                mapView.invalidate()
             }
         }
     }
 
-    private fun updateTrack() {
-        val points = GpsService.trackPoints.value
-        if (points.size < 2) return
-        trackLine?.let { mapView.overlays.remove(it) }
-        trackLine = Polyline(mapView).apply {
-            setPoints(points.map { GeoPoint(it.latitude, it.longitude) })
-            color = 0xFF00BCD4.toInt()
-            width = 4f
-            title = "Boat track"
+    private fun updateAnchorDisplay() {
+        lifecycleScope.launch {
+            val anchor = AnchorAlarmService.anchorLocation.value
+            if (anchor != null) {
+                tvAnchorStatus.text = "⚓ Anchor Set"
+                tvAnchorStatus.setTextColor(0xFF90CAF9.toInt())
+                btnClearAnchor.isEnabled = true
+            } else {
+                tvAnchorStatus.text = "⚓ No Anchor Set"
+                tvAnchorStatus.setTextColor(0xFF90CAF9.toInt())
+                btnClearAnchor.isEnabled = false
+            }
         }
-        mapView.overlays.add(0, trackLine)
     }
 
-    private fun drawRadiusCircle(center: GeoPoint, radiusMetres: Double) {
-        radiusCircle?.let { mapView.overlays.remove(it) }
-        radiusCircle = Polygon(mapView).apply {
-            points = Polygon.pointsAsCircle(center, radiusMetres)
-            fillColor = 0x220000FF
-            strokeColor = 0xFF0000FF.toInt()
-            strokeWidth = 2f
-            title = "Alarm radius"
+    private fun updateDistance() {
+        lifecycleScope.launch {
+            val location = GpsService.currentLocation.value
+            val anchor = AnchorAlarmService.anchorLocation.value
+            if (location != null && anchor != null) {
+                val distance = calculateDistance(
+                    location.latitude, location.longitude,
+                    anchor.latitude, anchor.longitude
+                )
+                val radius = repo.alarmRadius.first()
+                tvDistance.text = "Distance: ${distance.toInt()}m / Radius: ${radius}m"
+                tvDistance.setTextColor(
+                    if (distance > radius) 0xFFA5D6A7.toInt() else 0xFFEF5350.toInt()
+                )
+            }
         }
-        mapView.overlays.add(0, radiusCircle)
     }
 
-    private fun setTileMode(mode: TileMode) {
-        currentTileMode = mode
-        when (mode) {
-            TileMode.BLANK -> mapView.visibility = View.INVISIBLE
-            TileMode.OSM -> {
-                mapView.visibility = View.VISIBLE
-                mapView.setTileSource(TileSourceFactory.MAPNIK)
+    private fun calculateDistance(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
+        val R = 6371000.0
+        val dLat = Math.toRadians(lat2 - lat1)
+        val dLon = Math.toRadians(lon2 - lon1)
+        val a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+                Math.cos(Math.toRadians(lat1)) * Math.cos(Math.toRadians(lat2)) *
+                Math.sin(dLon / 2) * Math.sin(dLon / 2)
+        val c = 2 * Math.asin(Math.sqrt(a))
+        return R * c
+    }
+
+    override fun onCreateOptionsMenu(menu: Menu?): Boolean {
+        menuInflater.inflate(R.menu.main_menu, menu)
+        return true
+    }
+
+    override fun onOptionsItemSelected(item: MenuItem): Boolean {
+        return when (item.itemId) {
+            R.id.menu_map -> {
+                startActivity(Intent(this, MapActivity::class.java))
+                true
             }
-            TileMode.SATELLITE -> {
-                mapView.visibility = View.VISIBLE
-                mapView.setTileSource(ESRI_SATELLITE)
+            R.id.menu_settings -> {
+                startActivity(Intent(this, SettingsActivity::class.java))
+                true
             }
-            TileMode.SEAMAP -> {
-                mapView.visibility = View.VISIBLE
-                mapView.setTileSource(OPEN_SEA_MAP)
+            R.id.menu_exit -> {
+                finish()
+                true
             }
+            else -> super.onOptionsItemSelected(item)
         }
-        mapView.invalidate()
     }
 
     override fun onResume() {
         super.onResume()
-        mapView.onResume()
-    }
-
-    override fun onPause() {
-        super.onPause()
-        mapView.onPause()
-    }
-
-    override fun onSupportNavigateUp(): Boolean {
-        finish()
-        return true
+        updateAnchorDisplay()
+        updateDistance()
     }
 }
