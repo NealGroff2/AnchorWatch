@@ -14,7 +14,6 @@ import com.anchorwatch.app.service.AnchorAlarmService
 import com.anchorwatch.app.service.GpsService
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlin.math.roundToInt
 
 class MainActivity : AppCompatActivity() {
 
@@ -42,6 +41,10 @@ class MainActivity : AppCompatActivity() {
         btnSetAnchorOffset = findViewById(R.id.btnSetAnchorOffset)
         btnClearAnchor = findViewById(R.id.btnClearAnchor)
         btnSilence = findViewById(R.id.btnSilence)
+
+        // Start services
+        startService(Intent(this, GpsService::class.java))
+        startService(Intent(this, AnchorAlarmService::class.java))
 
         // Set Anchor at current location
         btnSetAnchor.setOnClickListener {
@@ -76,17 +79,25 @@ class MainActivity : AppCompatActivity() {
             btnSilence.isEnabled = false
         }
 
-        // Start GPS Service
-        startService(Intent(this, GpsService::class.java))
-        startService(Intent(this, AnchorAlarmService::class.java))
-
-        // Update GPS status
+        // Update GPS status with lat, lon, accuracy, and time lost
         lifecycleScope.launch {
             GpsService.currentLocation.collect { location ->
                 if (location != null) {
-                    tvStatus.text = "📍 ${location.latitude.roundToInt()}°, ${location.longitude.roundToInt()}°"
+                    val accuracy = GpsService.lastAccuracy.value
+                    tvStatus.text = "📍 Lat: ${String.format("%.6f", location.latitude)}\n" +
+                                   "Lon: ${String.format("%.6f", location.longitude)}\n" +
+                                   "Accuracy: ${accuracy.toInt()}m"
                 } else {
                     tvStatus.text = "Waiting for GPS..."
+                }
+            }
+        }
+
+        // Update GPS lost time
+        lifecycleScope.launch {
+            GpsService.gpsLostSeconds.collect { lostSeconds ->
+                if (lostSeconds > 0) {
+                    tvStatus.append("\nGPS Lost: ${lostSeconds}s")
                 }
             }
         }
@@ -136,7 +147,7 @@ class MainActivity : AppCompatActivity() {
             if (location != null && anchor != null) {
                 val distance = location.distanceTo(anchor)
                 val radius = repo.alarmRadius.first()
-                tvDistance.text = "Distance: ${distance.toInt()}m / Radius: ${radius}m"
+                tvDistance.text = "Distance: ${distance.toInt()}m / Radius: ${radius.toInt()}m"
                 tvDistance.setTextColor(
                     if (distance > radius) 0xFFA5D6A7.toInt() else 0xFFEF5350.toInt()
                 )
