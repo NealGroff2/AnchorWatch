@@ -1,0 +1,36 @@
+R_DEF: Internal format may change without notice
+local
+id blankBackground
+id btnAlarmSound
+id btnBlank
+id btnClearAnchor
+id btnOSM
+id btnSatellite
+id btnSave
+id btnSeaMap
+id btnSetAnchor
+id btnSetAnchorOffset
+id btnSilence
+id btnTestAudio
+id btnTestSms
+id etAccuracy
+id etAlarmRadius
+id etGpsRefresh
+id etSmsKeyword
+id etSmsNumber
+id etTrackMinDistance
+id mapView
+id menu_exit
+id menu_map
+id menu_settings
+id tvAlarmSound
+id tvAlarmStatus
+id tvAnchorStatus
+id tvDistance
+id tvStatus
+layout activity_main
+layout activity_map
+layout activity_settings
+menu main_menu
+string app_name
+style Theme.AnchorWatch
