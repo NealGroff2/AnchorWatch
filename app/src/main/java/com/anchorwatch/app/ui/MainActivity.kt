@@ -45,13 +45,11 @@ class MainActivity : AppCompatActivity() {
 
         // Set Anchor at current location
         btnSetAnchor.setOnClickListener {
-            lifecycleScope.launch {
-                val location = GpsService.currentLocation.value
-                if (location != null) {
-                    AnchorAlarmService.setAnchor(location.latitude, location.longitude)
-                    updateAnchorDisplay()
-                }
+            val intent = Intent(this, AnchorAlarmService::class.java).apply {
+                action = AnchorAlarmService.ACTION_SET_ANCHOR
             }
+            startService(intent)
+            updateAnchorDisplay()
         }
 
         // Set Anchor by distance and bearing
@@ -62,17 +60,25 @@ class MainActivity : AppCompatActivity() {
 
         // Clear Anchor
         btnClearAnchor.setOnClickListener {
-            lifecycleScope.launch {
-                AnchorAlarmService.clearAnchor()
-                updateAnchorDisplay()
+            val intent = Intent(this, AnchorAlarmService::class.java).apply {
+                action = AnchorAlarmService.ACTION_CLEAR_ANCHOR
             }
+            startService(intent)
+            updateAnchorDisplay()
         }
 
         // Silence Alarm
         btnSilence.setOnClickListener {
-            AnchorAlarmService.silenceAlarm()
+            val intent = Intent(this, AnchorAlarmService::class.java).apply {
+                action = AnchorAlarmService.ACTION_SILENCE
+            }
+            startService(intent)
             btnSilence.isEnabled = false
         }
+
+        // Start GPS Service
+        startService(Intent(this, GpsService::class.java))
+        startService(Intent(this, AnchorAlarmService::class.java))
 
         // Update GPS status
         lifecycleScope.launch {
@@ -95,7 +101,7 @@ class MainActivity : AppCompatActivity() {
 
         // Update alarm status
         lifecycleScope.launch {
-            AnchorAlarmService.alarmTriggered.collect { triggered ->
+            AnchorAlarmService.alarmActive.collect { triggered ->
                 if (triggered) {
                     tvAlarmStatus.text = "🚨 ALARM TRIGGERED!"
                     tvAlarmStatus.setTextColor(0xFFEF5350.toInt())
@@ -128,10 +134,7 @@ class MainActivity : AppCompatActivity() {
             val location = GpsService.currentLocation.value
             val anchor = AnchorAlarmService.anchorLocation.value
             if (location != null && anchor != null) {
-                val distance = calculateDistance(
-                    location.latitude, location.longitude,
-                    anchor.latitude, anchor.longitude
-                )
+                val distance = location.distanceTo(anchor)
                 val radius = repo.alarmRadius.first()
                 tvDistance.text = "Distance: ${distance.toInt()}m / Radius: ${radius}m"
                 tvDistance.setTextColor(
@@ -139,17 +142,6 @@ class MainActivity : AppCompatActivity() {
                 )
             }
         }
-    }
-
-    private fun calculateDistance(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
-        val R = 6371000.0
-        val dLat = Math.toRadians(lat2 - lat1)
-        val dLon = Math.toRadians(lon2 - lon1)
-        val a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-                Math.cos(Math.toRadians(lat1)) * Math.cos(Math.toRadians(lat2)) *
-                Math.sin(dLon / 2) * Math.sin(dLon / 2)
-        val c = 2 * Math.asin(Math.sqrt(a))
-        return R * c
     }
 
     override fun onCreateOptionsMenu(menu: Menu?): Boolean {
