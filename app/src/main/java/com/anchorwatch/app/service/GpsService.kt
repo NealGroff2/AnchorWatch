@@ -10,7 +10,6 @@ import androidx.core.app.NotificationCompat
 import com.anchorwatch.app.ui.MainActivity
 import com.google.android.gms.location.*
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
 
 class GpsService : Service() {
 
@@ -22,10 +21,8 @@ class GpsService : Service() {
         val currentLocation = MutableStateFlow<Location?>(null)
         val gpsLostSeconds = MutableStateFlow(0L)
         val lastAccuracy = MutableStateFlow(0f)
-
-        // Track points — in memory only, cleared on service restart
         val trackPoints = MutableStateFlow<List<Location>>(emptyList())
-        var trackMinDistanceM = 5f  // updated from settings
+        var trackMinDistanceM = 5f
     }
 
     private lateinit var fusedLocationClient: FusedLocationProviderClient
@@ -78,14 +75,11 @@ class GpsService : Service() {
                     return
                 }
 
-                // Reset GPS loss timer
                 handler.removeCallbacks(gpsLossRunnable)
                 gpsLossCounter = 0
                 gpsLostSeconds.value = 0
                 lastAccuracy.value = location.accuracy
                 currentLocation.value = location
-
-                // Record track point if far enough from last point
                 addTrackPoint(location)
             }
 
@@ -107,11 +101,8 @@ class GpsService : Service() {
     private fun addTrackPoint(location: Location) {
         val current = trackPoints.value
         val last = current.lastOrNull()
-
-        // Add point if this is the first or far enough from last
         if (last == null || location.distanceTo(last) >= trackMinDistanceM) {
             trackPoints.value = current + location
-            Log.d(TAG, "Track point added. Total: ${trackPoints.value.size}")
         }
     }
 

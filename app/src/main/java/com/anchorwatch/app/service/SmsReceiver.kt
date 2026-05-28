@@ -15,7 +15,6 @@ class SmsReceiver : BroadcastReceiver() {
 
     companion object {
         const val TAG = "SmsReceiver"
-        const val RESET_KEYWORD = "RESET"
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -32,30 +31,17 @@ class SmsReceiver : BroadcastReceiver() {
                 val sender = message.originatingAddress ?: ""
                 Log.d(TAG, "SMS from $sender: $body")
 
-                when {
-                    // Remote position request
-                    body.contains(posKeyword) -> {
-                        val location = GpsService.currentLocation.value
-                        val response = if (location != null) {
-                            "ANCHORWATCH POSITION: " +
-                            "Lat: ${"%.6f".format(location.latitude)}, " +
-                            "Lon: ${"%.6f".format(location.longitude)}, " +
-                            "Accuracy: ${location.accuracy.toInt()}m"
-                        } else {
-                            "ANCHORWATCH: No GPS fix available"
-                        }
-                        sendSms(context, sender, response)
+                if (body.contains(posKeyword)) {
+                    val location = GpsService.currentLocation.value
+                    val response = if (location != null) {
+                        "ANCHORWATCH POSITION: " +
+                        "Lat: ${"%.6f".format(location.latitude)}, " +
+                        "Lon: ${"%.6f".format(location.longitude)}, " +
+                        "Accuracy: ${location.accuracy.toInt()}m"
+                    } else {
+                        "ANCHORWATCH: No GPS fix available"
                     }
-
-                    // Remote alarm reset/silence
-                    body.contains(RESET_KEYWORD) -> {
-                        Log.d(TAG, "Remote RESET received from $sender")
-                        // Stop the alarm via service intent
-                        val stopIntent = Intent(context, AnchorAlarmService::class.java)
-                            .apply { action = AnchorAlarmService.ACTION_SILENCE }
-                        context.startService(stopIntent)
-                        sendSms(context, sender, "ANCHORWATCH: Alarm silenced remotely.")
-                    }
+                    sendSms(context, sender, response)
                 }
             }
         }

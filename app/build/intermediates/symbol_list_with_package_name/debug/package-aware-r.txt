@@ -868,7 +868,6 @@ id androidx_window_activity_scope
 id async
 id auto
 id beginning
-id blankBackground
 id blocking
 id bottom
 id btnAlarmSound

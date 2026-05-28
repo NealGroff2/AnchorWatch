@@ -10,7 +10,6 @@
         android:orientation="vertical"
         android:padding="20dp">
 
-        <!-- GPS Settings -->
         <TextView android:text="GPS SETTINGS"
             android:textColor="#888888" android:textSize="12sp"
             android:layout_width="wrap_content" android:layout_height="wrap_content"
@@ -34,7 +33,6 @@
             android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_marginBottom="24dp"/>
 
-        <!-- Alarm Settings -->
         <TextView android:text="ALARM SETTINGS"
             android:textColor="#888888" android:textSize="12sp"
             android:layout_width="wrap_content" android:layout_height="wrap_content"
@@ -49,7 +47,6 @@
             android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_marginBottom="24dp"/>
 
-        <!-- Track Settings -->
         <TextView android:text="MAP TRACK"
             android:textColor="#888888" android:textSize="12sp"
             android:layout_width="wrap_content" android:layout_height="wrap_content"
@@ -64,7 +61,6 @@
             android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_marginBottom="24dp"/>
 
-        <!-- SMS Settings -->
         <TextView android:text="SMS ALERT"
             android:textColor="#888888" android:textSize="12sp"
             android:layout_width="wrap_content" android:layout_height="wrap_content"
@@ -94,7 +90,6 @@
             android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_marginBottom="24dp"/>
 
-        <!-- Alarm Sound -->
         <TextView android:text="ALARM SOUND"
             android:textColor="#888888" android:textSize="12sp"
             android:layout_width="wrap_content" android:layout_height="wrap_content"
@@ -118,7 +113,6 @@
             android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_marginBottom="24dp"/>
 
-        <!-- Save -->
         <Button android:id="@+id/btnSave"
             android:text="Save Settings"
             android:backgroundTint="#E65100"

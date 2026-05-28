@@ -8,6 +8,10 @@
         "source": "/home/neal/.gradle/daemon/8.9/com.anchorwatch.app-main-42:/layout/activity_settings.xml"
     },
     {
+        "merged": "com.anchorwatch.app-merged_res-40:/layout_activity_map.xml.flat",
+        "source": "com.anchorwatch.app-main-42:/layout/activity_map.xml"
+    },
+    {
         "merged": "com.anchorwatch.app-merged_res-40:/layout_activity_settings.xml.flat",
         "source": "com.anchorwatch.app-main-42:/layout/activity_settings.xml"
     },
@@ -18,5 +22,9 @@
     {
         "merged": "/home/neal/.gradle/daemon/8.9/com.anchorwatch.app-merged_res-40:/layout_activity_map.xml.flat",
         "source": "/home/neal/.gradle/daemon/8.9/com.anchorwatch.app-main-42:/layout/activity_map.xml"
+    },
+    {
+        "merged": "com.anchorwatch.app-merged_res-40:/layout_activity_main.xml.flat",
+        "source": "com.anchorwatch.app-main-42:/layout/activity_main.xml"
     }
 ]

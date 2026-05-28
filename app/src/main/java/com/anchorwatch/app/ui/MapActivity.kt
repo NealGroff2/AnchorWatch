@@ -87,7 +87,6 @@ class MapActivity : AppCompatActivity() {
         findViewById<Button>(R.id.btnSeaMap).setOnClickListener {
             setTileMode(TileMode.SEAMAP) }
 
-        // Boat position and track
         lifecycleScope.launch {
             GpsService.currentLocation.collect { location ->
                 location ?: return@collect
@@ -113,7 +112,6 @@ class MapActivity : AppCompatActivity() {
             }
         }
 
-        // Anchor position and radius
         lifecycleScope.launch {
             AnchorAlarmService.anchorLocation.collect { anchor ->
                 anchor ?: run {
@@ -148,7 +146,6 @@ class MapActivity : AppCompatActivity() {
     private fun updateTrack() {
         val points = GpsService.trackPoints.value
         if (points.size < 2) return
-
         trackLine?.let { mapView.overlays.remove(it) }
         trackLine = Polyline(mapView).apply {
             setPoints(points.map { GeoPoint(it.latitude, it.longitude) })

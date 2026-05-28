@@ -42,7 +42,6 @@
         android:textSize="20sp"
         android:layout_marginBottom="24dp"/>
 
-    <!-- Set Anchor buttons -->
     <Button
         android:id="@+id/btnSetAnchor"
         android:layout_width="match_parent"
@@ -55,7 +54,7 @@
         android:id="@+id/btnSetAnchorOffset"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="Set Anchor by Distance &amp; Bearing"
+        android:text="Set Anchor by Distance and Bearing"
         android:backgroundTint="#1976D2"
         android:layout_marginBottom="8dp"/>
 

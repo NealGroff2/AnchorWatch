@@ -135,12 +135,10 @@ class AnchorAlarmService : Service() {
         smsSent = false
         alarmTriggeredTime = 0L
         silenceAlarm()
-        Log.d(TAG, "Anchor set by offset: ${anchorLoc.latitude}, ${anchorLoc.longitude}")
         updateNotification("Anchor set by offset — watching")
     }
 
     private fun clearAnchor() {
-        Log.d(TAG, "Clearing anchor")
         handler.removeCallbacks(watchRunnable)
         resetAlarmState()
         updateNotification("Anchor watch active")
@@ -160,12 +158,10 @@ class AnchorAlarmService : Service() {
             if (distance > radius) {
                 if (!alarmActive.value &&
                     (now - alarmTriggeredTime) > ALARM_COOLDOWN_MS) {
-                    Log.w(TAG, "DRAG DETECTED! ${distance}m > ${radius}m")
                     triggerAlarm(distance, radius)
                 }
             } else {
                 if (alarmActive.value) {
-                    Log.d(TAG, "Back inside radius — auto silencing")
                     silenceAlarm()
                 }
             }
@@ -202,7 +198,6 @@ class AnchorAlarmService : Service() {
         stopAlarmSound()
         updateNotification(
             if (anchorSet.value) "Anchor set — watching" else "Anchor watch active")
-        Log.d(TAG, "Alarm silenced")
     }
 
     private fun playAlarmSound() {
@@ -274,8 +269,6 @@ class AnchorAlarmService : Service() {
                     "ANCHORWATCH TEST: Position: " +
                     "${"%.6f".format(boat.latitude)}," +
                     "${"%.6f".format(boat.longitude)}")
-            } else {
-                Log.w(TAG, "Test SMS failed — no number or no GPS")
             }
         }
     }
