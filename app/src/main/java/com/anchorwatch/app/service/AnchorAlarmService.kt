@@ -35,6 +35,15 @@ class AnchorAlarmService : Service() {
         const val EXTRA_DISTANCE = "EXTRA_DISTANCE"
         const val EXTRA_BEARING = "EXTRA_BEARING"
 
+        // Auto silence after 5 minutes
+        const val AUTO_SILENCE_MS = 300000L
+
+        // Consecutive bad fixes needed before alarm triggers
+        const val REQUIRED_CONSECUTIVE_FIXES = 3
+
+        // Max plausible speed for anchored boat (m/s) — 2.5 m/s = ~5 knots
+        const val MAX_ANCHOR_SPEED_MS = 2.5f
+
         val anchorLocation = MutableStateFlow<Location?>(null)
         val distanceFromAnchor = MutableStateFlow(0f)
         val alarmActive = MutableStateFlow(false)
@@ -49,6 +58,16 @@ class AnchorAlarmService : Service() {
     private var smsSent = false
     private var alarmTriggeredTime = 0L
     private val ALARM_COOLDOWN_MS = 60000L
+
+    // GPS filtering state
+    private var consecutiveDragCount = 0
+    private var lastValidLocation: Location? = null
+
+    // Auto silence runnable
+    private val autoSilenceRunnable = Runnable {
+        Log.d(TAG, "Auto-silencing alarm after 5 minutes")
+        silenceAlarm()
+    }
 
     private val watchRunnable = object : Runnable {
         override fun run() {
@@ -93,7 +112,10 @@ class AnchorAlarmService : Service() {
         distanceFromAnchor.value = 0f
         smsSent = false
         alarmTriggeredTime = 0L
+        consecutiveDragCount = 0
+        lastValidLocation = null
         stopAlarmSound()
+        handler.removeCallbacks(autoSilenceRunnable)
     }
 
     private fun setAnchor() {
@@ -103,6 +125,8 @@ class AnchorAlarmService : Service() {
             anchorSet.value = true
             smsSent = false
             alarmTriggeredTime = 0L
+            consecutiveDragCount = 0
+            lastValidLocation = current
             silenceAlarm()
             Log.d(TAG, "Anchor set at ${current.latitude}, ${current.longitude}")
             updateNotification("Anchor set — watching")
@@ -134,21 +158,54 @@ class AnchorAlarmService : Service() {
         anchorSet.value = true
         smsSent = false
         alarmTriggeredTime = 0L
+        consecutiveDragCount = 0
+        lastValidLocation = current
         silenceAlarm()
         updateNotification("Anchor set by offset — watching")
     }
 
     private fun clearAnchor() {
         handler.removeCallbacks(watchRunnable)
+        handler.removeCallbacks(autoSilenceRunnable)
         resetAlarmState()
         updateNotification("Anchor watch active")
         handler.post(watchRunnable)
     }
 
+    private fun isValidFix(newLocation: Location): Boolean {
+        val previous = lastValidLocation ?: return true
+
+        // Calculate speed between last valid fix and this one
+        val timeDeltaSeconds = (newLocation.time - previous.time) / 1000.0
+        if (timeDeltaSeconds <= 0) return false
+
+        val distance = newLocation.distanceTo(previous)
+        val speedMs = distance / timeDeltaSeconds
+
+        // Reject fix if it implies physically impossible movement
+        if (speedMs > MAX_ANCHOR_SPEED_MS) {
+            Log.w(TAG, "Fix rejected: speed ${speedMs}m/s implies ${distance}m jump " +
+                "in ${timeDeltaSeconds}s — likely GPS glitch")
+            return false
+        }
+
+        return true
+    }
+
     private fun checkAnchor() {
         val anchor = anchorLocation.value ?: return
-        val boat = GpsService.currentLocation.value ?: return
-        val distance = boat.distanceTo(anchor)
+        val rawFix = GpsService.currentLocation.value ?: return
+
+        // Speed filter — reject physically impossible position jumps
+        if (!isValidFix(rawFix)) {
+            // Don't count invalid fixes toward drag counter
+            return
+        }
+
+        // Fix is valid — update last known good position
+        lastValidLocation = rawFix
+
+        val distance = rawFix.distanceTo(anchor)
         distanceFromAnchor.value = distance
 
         serviceScope.launch {
@@ -156,11 +213,23 @@ class AnchorAlarmService : Service() {
             val now = SystemClock.elapsedRealtime()
 
             if (distance > radius) {
-                if (!alarmActive.value &&
+                consecutiveDragCount++
+                Log.d(TAG, "Outside radius: ${distance}m > ${radius}m " +
+                    "(consecutive: $consecutiveDragCount/$REQUIRED_CONSECUTIVE_FIXES)")
+
+                // Only alarm after required consecutive bad fixes
+                if (consecutiveDragCount >= REQUIRED_CONSECUTIVE_FIXES &&
+                    !alarmActive.value &&
                     (now - alarmTriggeredTime) > ALARM_COOLDOWN_MS) {
-                    triggerAlarm(distance, radius)
+                    Log.w(TAG, "DRAG CONFIRMED after $REQUIRED_CONSECUTIVE_FIXES checks")
+                    triggerAlarm(distance, radius, rawFix.accuracy)
                 }
             } else {
+                // Inside radius — reset drag counter
+                if (consecutiveDragCount > 0) {
+                    Log.d(TAG, "Back inside radius — resetting drag counter")
+                    consecutiveDragCount = 0
+                }
                 if (alarmActive.value) {
                     silenceAlarm()
                 }
@@ -168,11 +237,15 @@ class AnchorAlarmService : Service() {
         }
     }
 
-    private fun triggerAlarm(distance: Float, radius: Float) {
+    private fun triggerAlarm(distance: Float, radius: Float, accuracy: Float) {
         alarmActive.value = true
         alarmTriggeredTime = SystemClock.elapsedRealtime()
         playAlarmSound()
         updateNotification("ANCHOR DRAG! ${distance.toInt()}m > ${radius.toInt()}m")
+
+        // Schedule auto silence after 5 minutes
+        handler.removeCallbacks(autoSilenceRunnable)
+        handler.postDelayed(autoSilenceRunnable, AUTO_SILENCE_MS)
 
         if (!smsSent) {
             serviceScope.launch {
@@ -181,10 +254,11 @@ class AnchorAlarmService : Service() {
                 if (number.isNotEmpty() && boat != null) {
                     sendSms(
                         number,
-                        "ANCHOR DRAG ALARM! Boat: " +
-                        "${"%.6f".format(boat.latitude)}," +
+                        "ANCHOR DRAG ALARM! " +
+                        "Boat: ${"%.6f".format(boat.latitude)}," +
                         "${"%.6f".format(boat.longitude)} " +
-                        "Distance: ${distance.toInt()}m from anchor"
+                        "Distance: ${distance.toInt()}m from anchor. " +
+                        "GPS accuracy: ${accuracy.toInt()}m"
                     )
                     smsSent = true
                 }
@@ -195,7 +269,9 @@ class AnchorAlarmService : Service() {
     private fun silenceAlarm() {
         alarmActive.value = false
         alarmTriggeredTime = 0L
+        consecutiveDragCount = 0
         stopAlarmSound()
+        handler.removeCallbacks(autoSilenceRunnable)
         updateNotification(
             if (anchorSet.value) "Anchor set — watching" else "Anchor watch active")
     }
@@ -268,7 +344,8 @@ class AnchorAlarmService : Service() {
                 sendSms(number,
                     "ANCHORWATCH TEST: Position: " +
                     "${"%.6f".format(boat.latitude)}," +
-                    "${"%.6f".format(boat.longitude)}")
+                    "${"%.6f".format(boat.longitude)} " +
+                    "GPS accuracy: ${boat.accuracy.toInt()}m")
             }
         }
     }
@@ -303,6 +380,7 @@ class AnchorAlarmService : Service() {
     override fun onDestroy() {
         super.onDestroy()
         handler.removeCallbacks(watchRunnable)
+        handler.removeCallbacks(autoSilenceRunnable)
         stopAlarmSound()
         serviceScope.cancel()
     }
